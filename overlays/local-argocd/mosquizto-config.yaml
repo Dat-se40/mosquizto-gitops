@@ -3,4 +3,4 @@ kind: ConfigMap
 metadata:
   name: mosquizto-config
 data:
-  SERVER_URL: http://localhost:18080/
+  SERVER_URL: http://localhost:1111/
