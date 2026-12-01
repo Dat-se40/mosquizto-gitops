@@ -7,6 +7,11 @@ resources:
   - ../../base
   - ../../dependencies
 
+configMapGenerator:
+  - name: mosquizto-backend-runtime
+    literals:
+      - SERVER_URL=http://localhost:1111/
+
 patches:
   - path: image.yaml
-  - path: mosquizto-config.yaml
+  - path: backend-env.yaml

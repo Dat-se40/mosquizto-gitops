@@ -1,0 +1,14 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mosquizto-backend-deployemnt
+spec:
+  template:
+    spec:
+      containers:
+        - name: mosquizto-backend
+          envFrom:
+            - configMapRef:
+                name: mosquizto-config
+            - configMapRef:
+                name: mosquizto-backend-runtime
