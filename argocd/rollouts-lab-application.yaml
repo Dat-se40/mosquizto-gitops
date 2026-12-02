@@ -1,0 +1,20 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: mosquizto-rollouts-lab
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/Dat-se40/mosquizto-gitops.git
+    targetRevision: argo-local-test
+    path: overlays/local-rollouts-lab
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: mosquizto-local
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true
+    automated:
+      prune: true
+      selfHeal: true

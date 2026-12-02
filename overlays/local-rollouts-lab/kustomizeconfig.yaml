@@ -1,0 +1,9 @@
+# Teach Kustomize where a Rollout references generated ConfigMaps.
+nameReference:
+  - kind: ConfigMap
+    version: v1
+    fieldSpecs:
+      - group: argoproj.io
+        version: v1alpha1
+        kind: Rollout
+        path: spec/template/spec/containers/envFrom/configMapRef/name
