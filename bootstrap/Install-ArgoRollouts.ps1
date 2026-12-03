@@ -2,6 +2,13 @@
 param([Parameter(Mandatory)][string]$Context)
 $ErrorActionPreference = 'Stop'
 $version = 'v1.10.2'
+$existingRaw = & kubectl --context=$Context get deployments -A -l app.kubernetes.io/name=argo-rollouts -o json
+if ($LASTEXITCODE -ne 0) { throw 'Cannot check existing Rollouts controllers' }
+foreach ($existing in ($existingRaw -join "`n" | ConvertFrom-Json).items) {
+    if ($existing.metadata.namespace -ne 'argo-rollouts' -or $existing.spec.template.spec.containers[0].image -ne "quay.io/argoproj/argo-rollouts:$version") {
+        throw 'A different Rollouts installation exists; coordinate ownership before installing or upgrading'
+    }
+}
 $sha256 = 'b8280994791eaee7eb91c8b84450efcc6e0292fca5aafc18c1b0ebc5d18dbefe'
 $manifest = Join-Path ([IO.Path]::GetTempPath()) ('argo-rollouts-' + [guid]::NewGuid().ToString('N') + '.yaml')
 try {

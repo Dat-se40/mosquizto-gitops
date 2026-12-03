@@ -9,7 +9,7 @@ spec:
   template:
     metadata:
       annotations:
-        mosquizto.io/release: bluegreen-1
+        mosquizto.io/release: bluegreen-2
     spec:
       automountServiceAccountToken: false
       securityContext:
