@@ -16,3 +16,5 @@ patches:
   - path: image.yaml
   - path: backend-env.yaml
   - path: backend-security.yaml
+  - path: dependency-security.yaml
+  - path: backend-checkov-exceptions.yaml

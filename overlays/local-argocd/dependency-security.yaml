@@ -1,0 +1,152 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres
+  annotations:
+    checkov.io/skip1: "CKV_K8S_15=Local experiment uses preloaded or cached images; review registry pull policy for EKS."
+    checkov.io/skip2: "CKV_K8S_22=Retain vendor writable paths for this local experiment; map required writable volumes before EKS."
+    checkov.io/skip3: "CKV_K8S_23=Retain vendor entrypoint and existing PVC ownership for local; validate explicit non-root execution before EKS."
+    checkov.io/skip4: "CKV_K8S_37=Retain entrypoint capabilities for local volume initialization; NET_RAW is dropped; review remaining capabilities for EKS."
+    checkov.io/skip5: "CKV_K8S_40=Keep vendor UID and existing PVC permissions for local; review UID policy and ownership before EKS."
+    checkov.io/skip6: "CKV_K8S_43=Keep existing lab images for this experiment; pin verified registry digests before EKS."
+    checkov.io/skip7: "CKV_K8S_35=Application currently consumes secretKeyRef environment variables; review file-based secret delivery for EKS."
+spec:
+  template:
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: postgres
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [NET_RAW]
+          startupProbe:
+            exec:
+              command: ["sh","-c","pg_isready -h 127.0.0.1 -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""]
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 60
+          livenessProbe:
+            exec:
+              command: ["sh","-c","pg_isready -h 127.0.0.1 -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""]
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 6
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis
+  annotations:
+    checkov.io/skip1: "CKV_K8S_15=Local experiment uses preloaded or cached images; review registry pull policy for EKS."
+    checkov.io/skip2: "CKV_K8S_22=Retain vendor writable paths for this local experiment; map required writable volumes before EKS."
+    checkov.io/skip3: "CKV_K8S_23=Retain vendor entrypoint and existing PVC ownership for local; validate explicit non-root execution before EKS."
+    checkov.io/skip4: "CKV_K8S_37=Retain entrypoint capabilities for local volume initialization; NET_RAW is dropped; review remaining capabilities for EKS."
+    checkov.io/skip5: "CKV_K8S_40=Keep vendor UID and existing PVC permissions for local; review UID policy and ownership before EKS."
+    checkov.io/skip6: "CKV_K8S_43=Keep existing lab images for this experiment; pin verified registry digests before EKS."
+spec:
+  template:
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: redis
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [NET_RAW]
+          startupProbe:
+            exec:
+              command: [redis-cli, ping]
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 60
+          livenessProbe:
+            exec:
+              command: [redis-cli, ping]
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 6
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: meilisearch
+  annotations:
+    checkov.io/skip1: "CKV_K8S_15=Local experiment uses preloaded or cached images; review registry pull policy for EKS."
+    checkov.io/skip2: "CKV_K8S_22=Retain vendor writable paths for this local experiment; map required writable volumes before EKS."
+    checkov.io/skip3: "CKV_K8S_23=Retain vendor entrypoint and existing PVC ownership for local; validate explicit non-root execution before EKS."
+    checkov.io/skip4: "CKV_K8S_37=Retain entrypoint capabilities for local volume initialization; NET_RAW is dropped; review remaining capabilities for EKS."
+    checkov.io/skip5: "CKV_K8S_40=Keep vendor UID and existing PVC permissions for local; review UID policy and ownership before EKS."
+    checkov.io/skip6: "CKV_K8S_43=Keep existing lab images for this experiment; pin verified registry digests before EKS."
+    checkov.io/skip7: "CKV_K8S_35=Application currently consumes secretKeyRef environment variables; review file-based secret delivery for EKS."
+spec:
+  template:
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: meilisearch
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [NET_RAW]
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 60
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 6
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: qdrant
+  annotations:
+    checkov.io/skip1: "CKV_K8S_15=Local experiment uses preloaded or cached images; review registry pull policy for EKS."
+    checkov.io/skip2: "CKV_K8S_22=Retain vendor writable paths for this local experiment; map required writable volumes before EKS."
+    checkov.io/skip3: "CKV_K8S_23=Retain vendor entrypoint and existing PVC ownership for local; validate explicit non-root execution before EKS."
+    checkov.io/skip4: "CKV_K8S_37=Retain entrypoint capabilities for local volume initialization; NET_RAW is dropped; review remaining capabilities for EKS."
+    checkov.io/skip5: "CKV_K8S_40=Keep vendor UID and existing PVC permissions for local; review UID policy and ownership before EKS."
+    checkov.io/skip6: "CKV_K8S_43=Keep existing lab images for this experiment; pin verified registry digests before EKS."
+    checkov.io/skip7: "CKV_K8S_14=Keep existing Qdrant latest image for this local experiment; pin a tested release and digest before EKS."
+spec:
+  template:
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: qdrant
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [NET_RAW]
+          startupProbe:
+            tcpSocket:
+              port: grpc
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 60
+          livenessProbe:
+            tcpSocket:
+              port: grpc
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 6

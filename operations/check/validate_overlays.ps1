@@ -1,6 +1,7 @@
 param(
     [string]$Overlay = "local"
 )
+Get-Command kubectl, kubeconform, checkov -ErrorAction Stop | Out-Null
 $overlayPath = ".\overlays\$Overlay"
 Write-Host "Starting checking workflow"
 # Step 1
@@ -34,9 +35,15 @@ if ($LASTEXITCODE -ne 0){
 }
 
 
+$overlayPolicy = Join-Path (Resolve-Path -LiteralPath $overlayPath).Path 'checkov-policy.yaml'
 Push-Location (Split-Path -Parent $rendered)
 try {
-    checkov --file $rendered --framework kubernetes -o cli -o json --output-file-path "console,$checkovReport"
+    $checkovArgs = @('--file', $rendered, '--framework', 'kubernetes', '-o', 'cli', '-o', 'json', '--output-file-path', "console,$checkovReport")
+    if (Test-Path -LiteralPath $overlayPolicy) {
+        Write-Host "Using overlay policy: $overlayPolicy" -ForegroundColor Yellow
+        $checkovArgs += @('--config-file', $overlayPolicy)
+    }
+    checkov @checkovArgs
     $checkovExitCode = $LASTEXITCODE
 }
 finally {
@@ -47,3 +54,9 @@ Write-Output $checkovReport
 if ($checkovExitCode -ne 0){
     throw "Checkov validation failed: $Overlay (exit code $checkovExitCode). See $checkovReport"
 }
+
+$checkovSummary = (Get-Content -LiteralPath $checkovReport -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop).summary
+if ($null -eq $checkovSummary -or $checkovSummary.resource_count -le 0 -or $checkovSummary.failed -ne 0 -or $checkovSummary.parsing_errors -ne 0) {
+    throw "Checkov report must contain scanned resources, zero failed checks and zero parsing errors: $checkovReport"
+}
+Write-Host "Validation passed: $Overlay" -ForegroundColor Green

@@ -1,0 +1,7 @@
+# Applies only when validate_overlays.ps1 selects local-argocd.
+# Local experiment: network isolation and CNI enforcement are deferred.
+# Before EKS: implement and test allowed/denied traffic, including DNS and
+# application dependencies. Do not copy this skip into the EKS overlay.
+soft-fail: false
+skip-check:
+  - CKV2_K8S_6
