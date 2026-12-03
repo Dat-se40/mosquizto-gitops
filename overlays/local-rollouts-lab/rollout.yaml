@@ -3,7 +3,7 @@ kind: Rollout
 metadata:
   name: mosquizto-rollouts-lab
 spec:
-  replicas: 3
+  replicas: 0
   revisionHistoryLimit: 2
   minReadySeconds: 10
   progressDeadlineSeconds: 600
