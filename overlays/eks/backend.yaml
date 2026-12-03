@@ -22,6 +22,8 @@ spec:
                 name: mosquizto-config
             - configMapRef:
                 name: mosquizto-model-config
+            - configMapRef:
+                name: mosquizto-backend-runtime
           startupProbe:
             httpGet: {path: /v3/api-docs, port: 8080}
             periodSeconds: 5

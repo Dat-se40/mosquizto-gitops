@@ -5,6 +5,10 @@ resources:
   - ../../base
   - ../../dependencies
   - model-config.yaml
+configMapGenerator:
+  - name: mosquizto-backend-runtime
+    literals:
+      - SERVER_URL=http://a6c8caf006e1047b6803d8f0bf5302bd-428056611.us-east-1.elb.amazonaws.com:8080/
 patches:
   - path: backend.yaml
   - path: config.yaml
@@ -22,4 +26,4 @@ patches:
 images:
   - name: mosquizto-backend
     newName: 821278618825.dkr.ecr.us-east-1.amazonaws.com/mosquizto-backend
-    digest: sha256:7aef4eb70349b0759019d5f69fb46a9b2798d84b7cef3b679a6be6335d9c5908
+    digest: sha256:ee1dfe7365301911b7d72cb7a782fa057c6a73f6d2e01fc5abb840f18d40f56b
