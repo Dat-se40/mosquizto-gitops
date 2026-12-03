@@ -1,0 +1,46 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mosquizto-backend-deployemnt
+spec:
+  template:
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        # Explicit UID/GID; older local images use a different appuser UID.
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: mosquizto-backend
+          env:
+            # Keep caches writable when the older image's home belongs to UID 101.
+            - name: HOME
+              value: /tmp
+            - name: JAVA_TOOL_OPTIONS
+              value: -Duser.home=/tmp
+            - name: DJL_CACHE_DIR
+              value: /tmp/djl
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          livenessProbe:
+            httpGet:
+              path: /v3/api-docs
+              port: 8080
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          volumeMounts:
+            # Java, multipart uploads and native/DJL libraries need writable temp space.
+            - name: backend-tmp
+              mountPath: /tmp
+      volumes:
+        - name: backend-tmp
+          emptyDir:
+            sizeLimit: 512Mi
