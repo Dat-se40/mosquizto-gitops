@@ -453,43 +453,44 @@ Mong đợi HTTP 200. Dùng `$backendUrl` làm base URL Postman/Android/máy kh�
 So sánh cấu hình cluster với môi trường **bên trong backend**:
 
 ```powershell
-kubectl --context=mosquizto-eks -n mosquizto-eks get configmap mosquizto-config -o 'jsonpath={.data.SERVER_URL}'
+$runtimeName = kubectl --context=mosquizto-eks -n mosquizto-eks get deployment mosquizto-backend-deployemnt -o 'jsonpath={.spec.template.spec.containers[0].envFrom[2].configMapRef.name}'
+kubectl --context=mosquizto-eks -n mosquizto-eks get configmap $runtimeName -o 'jsonpath={.data.SERVER_URL}'
 kubectl --context=mosquizto-eks -n mosquizto-eks exec deployment/mosquizto-backend-deployemnt -- printenv SERVER_URL
 ```
 
 Nếu hostname vẫn như trước và hai giá trị đúng, không cần sửa Git. Nếu hostname đổi:
 
 1. Trong repo GitOps, kiểm tra `git status` và nhánh đang làm việc là `eks-argocd`.
-2. Sửa `overlays/eks/config.yaml`: `SERVER_URL` bằng `$backendUrl`, có dấu `/` cuối. Không sửa trực tiếp ConfigMap rồi để self-heal ghi đè.
+2. Sửa literal `SERVER_URL` trong `configMapGenerator` ở `overlays/eks/kustomization.yaml` bằng `$backendUrl`, có dấu `/` cuối. Không sửa trực tiếp ConfigMap rồi để lần sync sau ghi đè.
 3. Xem diff, commit riêng file cấu hình, push nhánh review. Giữ nguyên `main`.
 
 ```powershell
 Set-Location "$labRoot\mosquizto-gitops"
 git status --short --branch
-notepad overlays/eks/config.yaml
+notepad overlays/eks/kustomization.yaml
 kubectl kustomize overlays/eks | Out-Null
 if ($LASTEXITCODE -ne 0) { throw 'Overlay chưa render được' }
-git diff -- overlays/eks/config.yaml
+git diff -- overlays/eks/kustomization.yaml
 # Kiểm tra git diff --cached trước; không gộp file đã stage từ việc khác.
 git diff --cached --name-only
 # Chỉ chạy ba lệnh sau khi diff đúng, không có thay đổi khác đang stage.
-git add -- overlays/eks/config.yaml
+git add -- overlays/eks/kustomization.yaml
 git commit -m "Cập nhật URL public của backend trong lab"
 git push origin eks-argocd
 ```
 
-Chờ Argo CD sync đúng commit, kiểm tra ConfigMap đã có URL mới, rồi restart **riêng backend**:
+Sync Argo CD đúng commit (bằng UI hoặc lệnh ở phần triển khai), rồi chờ backend rollout. Kustomize đổi hash trong tên ConfigMap và cập nhật tham chiếu Deployment, vì vậy thay URL sẽ tự tạo Pod backend mới:
 
 ```powershell
 kubectl --context=mosquizto-eks -n argocd get application mosquizto-eks -o 'jsonpath={.status.sync.revision}'
-kubectl --context=mosquizto-eks -n mosquizto-eks get configmap mosquizto-config -o 'jsonpath={.data.SERVER_URL}'
-kubectl --context=mosquizto-eks -n mosquizto-eks rollout restart deployment/mosquizto-backend-deployemnt
+$runtimeName = kubectl --context=mosquizto-eks -n mosquizto-eks get deployment mosquizto-backend-deployemnt -o 'jsonpath={.spec.template.spec.containers[0].envFrom[2].configMapRef.name}'
+kubectl --context=mosquizto-eks -n mosquizto-eks get configmap $runtimeName -o 'jsonpath={.data.SERVER_URL}'
 kubectl --context=mosquizto-eks -n mosquizto-eks rollout status deployment/mosquizto-backend-deployemnt --timeout=360s
 kubectl --context=mosquizto-eks -n mosquizto-eks exec deployment/mosquizto-backend-deployemnt -- printenv SERVER_URL
 (Invoke-RestMethod -Uri ($backendUrl + 'v3/api-docs')).servers
 ```
 
-Backend đọc ConfigMap qua biến môi trường, nên cập nhật ConfigMap không tự đổi môi trường của container đang chạy. Email xác nhận gửi **sau** khi backend nhận URL mới mới dùng cấu hình mới; email đã gửi không được viết lại. Với link cũ còn hiệu lực, có thể thay phần host/port sang URL mới, giữ nguyên đường dẫn và mã xác nhận. Không đăng lại cùng tài khoản một cách máy móc vì user có thể đã tồn tại/chưa xác nhận.
+Backend đọc ConfigMap qua biến môi trường. Cơ chế hash trên áp dụng cho ConfigMap URL được generate; các ConfigMap tĩnh và Secret vẫn cần chủ động rollout khi thay đổi. Email xác nhận gửi **sau** khi backend nhận URL mới mới dùng cấu hình mới; email đã gửi không được viết lại. Với link cũ còn hiệu lực, có thể thay phần host/port sang URL mới, giữ nguyên đường dẫn và mã xác nhận. Không đăng lại cùng tài khoản một cách máy móc vì user có thể đã tồn tại/chưa xác nhận.
 
 <a id="buoc-8"></a>
 
