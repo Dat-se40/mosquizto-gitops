@@ -1,0 +1,5 @@
+# EKS lab: NetworkPolicy enforcement in the AWS VPC CNI is not yet verified.
+# This is the only global exception; resource exceptions are annotated in YAML.
+# See docs/VALIDATION_CI.md before extending this policy or using it in production.
+skip-check:
+  - CKV2_K8S_6

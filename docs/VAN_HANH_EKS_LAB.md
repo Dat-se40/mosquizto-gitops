@@ -9,7 +9,7 @@ Các ví dụ dùng Windows tại `D:\uselessTool\DevOps\NT548`, ba repo backend
 - **Windows/WSL:** máy điều khiển để chạy AWS CLI, kubectl, Terraform và Ansible. Mở WSL chưa phải SSH vào EC2.
 - **EC2:** chạy Jenkins/Docker; Ansible từ WSL tự SSH tới EC2 khi chạy playbook Jenkins.
 - **EKS:** chạy Argo CD, Mosquizto và monitoring. Playbook monitoring gọi Helm/kubectl trên máy điều khiển, không cài stack lên EC2 Jenkins.
-- **GitOps:** Argo CD đọc `mosquizto-gitops`, nhánh review `eks-argocd`, đường dẫn `overlays/eks`, rồi đồng bộ vào namespace `mosquizto-eks` trong cùng cluster. Giữ nguyên `main` tới khi được duyệt; không dùng Jenkins apply workload trực tiếp.
+- **GitOps:** Argo CD đọc `mosquizto-gitops`, nhánh triển khai `main`, đường dẫn `overlays/eks`, rồi đồng bộ vào namespace `mosquizto-eks` trong cùng cluster. `eks-argocd` là nhánh thử nghiệm trước khi hợp nhất; không dùng Jenkins apply workload trực tiếp.
 
 Các khối `powershell` chạy trên Windows, các khối `bash` chạy trong WSL trừ khi ghi rõ trên worker. Lệnh `port-forward` mở cổng tại máy đang chạy nó; nếu chạy trong phiên SSH trên EC2 thì cần thêm SSH tunnel để mở UI từ máy cá nhân.
 
@@ -394,18 +394,18 @@ Nếu kiểm tra thất bại và Pod tạm còn lại, xem `describe pod mosqui
 kubectl --context=mosquizto-eks -n argocd get pods
 kubectl --context=mosquizto-eks -n argocd get application mosquizto-eks
 kubectl --context=mosquizto-eks -n argocd get application mosquizto-eks -o 'jsonpath={.spec.source.targetRevision}'
-kubectl --context=mosquizto-eks -n mosquizto-eks get deploy,pods,svc,pvc
+kubectl --context=mosquizto-eks -n mosquizto-eks get rollout,deploy,pods,svc,pvc
 kubectl --context=mosquizto-eks -n mosquizto-eks get secret mosquizto-secret mosquizto-sync-secret
 kubectl --context=mosquizto-eks -n mosquizto-eks rollout status deployment/postgres --timeout=360s
 kubectl --context=mosquizto-eks -n mosquizto-eks rollout status deployment/redis --timeout=360s
 kubectl --context=mosquizto-eks -n mosquizto-eks rollout status deployment/meilisearch --timeout=360s
 kubectl --context=mosquizto-eks -n mosquizto-eks rollout status deployment/qdrant --timeout=360s
-kubectl --context=mosquizto-eks -n mosquizto-eks rollout status deployment/mosquizto-backend-deployemnt --timeout=360s
+kubectl argo rollouts --context=mosquizto-eks -n mosquizto-eks status mosquizto-backend --timeout=360s
 ```
 
-Tên `deployemnt` bị viết sai trong manifest hiện tại; dùng đúng tên này khi chạy lệnh. Sau khi Node Ready, controller sẽ tự tạo/chạy Pod theo Deployment. Không bắt buộc restart tất cả Pod mỗi phiên.
+Backend EKS hiện là `Rollout/mosquizto-backend`; bốn dependency vẫn dùng Deployment. Sau khi Node Ready, controller tự tạo/chạy Pod. Nếu đang Paused vì có revision mới, kiểm tra preview rồi promote theo [quy trình blue/green](BLUEGREEN_EKS.md); không restart tất cả Pod mỗi phiên.
 
-Mong đợi năm Deployment đủ replica, bốn PVC `Bound`, Argo CD `Synced/Healthy`, nhánh `eks-argocd` khi PR chưa merge. Không đổi Application về `main` trong quy trình mở Lab này. Đọc metadata Secret bằng `get secret` như trên không in giá trị; tránh `-o yaml/json` hoặc giải mã Secret để chụp log.
+Mong đợi Rollout Healthy, bốn Deployment đủ replica, bốn PVC `Bound`, Argo CD `Synced/Healthy`, nhánh triển khai `main`. Đọc metadata Secret bằng `get secret` như trên không in giá trị; tránh `-o yaml/json` hoặc giải mã Secret để chụp log.
 
 Nếu Application còn nhưng chưa đồng bộ commit mong muốn, yêu cầu refresh rồi xem lỗi:
 
@@ -425,7 +425,8 @@ Nếu Pod còn lỗi, xem theo đúng namespace/tên đang hiện:
 
 ```powershell
 kubectl --context=mosquizto-eks -n mosquizto-eks get events --sort-by=.metadata.creationTimestamp
-kubectl --context=mosquizto-eks -n mosquizto-eks logs deployment/mosquizto-backend-deployemnt --tail=100
+$activePod = ./operations/eks/Get-ActiveBackendPod.ps1 -Context mosquizto-eks
+kubectl --context=mosquizto-eks -n mosquizto-eks logs $activePod --tail=100
 ```
 
 `FailedScheduling` → xem thiếu Node/tài nguyên/AZ; `FailedAttachVolume`/`FailedMount` → storage; `ImagePullBackOff` → image/ECR/quyền pull; `CreateContainerConfigError` → Secret/ConfigMap; `CrashLoopBackOff` → log ứng dụng và dependency. Dùng `kubectl describe pod TEN_POD -n mosquizto-eks` với tên thật, không chỉ nhìn mỗi cột STATUS.
@@ -453,43 +454,46 @@ Mong đợi HTTP 200. Dùng `$backendUrl` làm base URL Postman/Android/máy kh�
 So sánh cấu hình cluster với môi trường **bên trong backend**:
 
 ```powershell
-kubectl --context=mosquizto-eks -n mosquizto-eks get configmap mosquizto-config -o 'jsonpath={.data.SERVER_URL}'
-kubectl --context=mosquizto-eks -n mosquizto-eks exec deployment/mosquizto-backend-deployemnt -- printenv SERVER_URL
+$activePod = ./operations/eks/Get-ActiveBackendPod.ps1 -Context mosquizto-eks
+$runtimeName = kubectl --context=mosquizto-eks -n mosquizto-eks get pod $activePod -o 'jsonpath={.spec.containers[0].envFrom[2].configMapRef.name}'
+kubectl --context=mosquizto-eks -n mosquizto-eks get configmap $runtimeName -o 'jsonpath={.data.SERVER_URL}'
+kubectl --context=mosquizto-eks -n mosquizto-eks exec $activePod -- printenv SERVER_URL
 ```
 
 Nếu hostname vẫn như trước và hai giá trị đúng, không cần sửa Git. Nếu hostname đổi:
 
-1. Trong repo GitOps, kiểm tra `git status` và nhánh đang làm việc là `eks-argocd`.
-2. Sửa `overlays/eks/config.yaml`: `SERVER_URL` bằng `$backendUrl`, có dấu `/` cuối. Không sửa trực tiếp ConfigMap rồi để self-heal ghi đè.
-3. Xem diff, commit riêng file cấu hình, push nhánh review. Giữ nguyên `main`.
+1. Trong repo GitOps, kiểm tra `git status`; thay đổi phải được đưa vào nhánh triển khai `main` sau khi validate.
+2. Sửa literal `SERVER_URL` trong `configMapGenerator` ở `overlays/eks/kustomization.yaml` bằng `$backendUrl`, có dấu `/` cuối. Không sửa trực tiếp ConfigMap rồi để lần sync sau ghi đè.
+3. Xem diff, commit riêng file cấu hình, validate bằng script chung rồi đưa thay đổi vào `main` theo quy trình nhóm.
 
 ```powershell
 Set-Location "$labRoot\mosquizto-gitops"
 git status --short --branch
-notepad overlays/eks/config.yaml
+notepad overlays/eks/kustomization.yaml
 kubectl kustomize overlays/eks | Out-Null
 if ($LASTEXITCODE -ne 0) { throw 'Overlay chưa render được' }
-git diff -- overlays/eks/config.yaml
+git diff -- overlays/eks/kustomization.yaml
 # Kiểm tra git diff --cached trước; không gộp file đã stage từ việc khác.
 git diff --cached --name-only
 # Chỉ chạy ba lệnh sau khi diff đúng, không có thay đổi khác đang stage.
-git add -- overlays/eks/config.yaml
+git add -- overlays/eks/kustomization.yaml
 git commit -m "Cập nhật URL public của backend trong lab"
-git push origin eks-argocd
+git push origin main
 ```
 
-Chờ Argo CD sync đúng commit, kiểm tra ConfigMap đã có URL mới, rồi restart **riêng backend**:
+Sync Argo CD đúng commit (bằng UI hoặc lệnh ở phần triển khai), kiểm tra preview rồi promote theo [quy trình blue/green](BLUEGREEN_EKS.md). Kustomize đổi hash trong tên ConfigMap và cập nhật tham chiếu Rollout, vì vậy thay URL sẽ tạo preview mới; active chỉ đổi sau promote:
 
 ```powershell
 kubectl --context=mosquizto-eks -n argocd get application mosquizto-eks -o 'jsonpath={.status.sync.revision}'
-kubectl --context=mosquizto-eks -n mosquizto-eks get configmap mosquizto-config -o 'jsonpath={.data.SERVER_URL}'
-kubectl --context=mosquizto-eks -n mosquizto-eks rollout restart deployment/mosquizto-backend-deployemnt
-kubectl --context=mosquizto-eks -n mosquizto-eks rollout status deployment/mosquizto-backend-deployemnt --timeout=360s
-kubectl --context=mosquizto-eks -n mosquizto-eks exec deployment/mosquizto-backend-deployemnt -- printenv SERVER_URL
+kubectl argo rollouts --context=mosquizto-eks -n mosquizto-eks status mosquizto-backend --timeout=360s
+$activePod = ./operations/eks/Get-ActiveBackendPod.ps1 -Context mosquizto-eks
+$runtimeName = kubectl --context=mosquizto-eks -n mosquizto-eks get pod $activePod -o 'jsonpath={.spec.containers[0].envFrom[2].configMapRef.name}'
+kubectl --context=mosquizto-eks -n mosquizto-eks get configmap $runtimeName -o 'jsonpath={.data.SERVER_URL}'
+kubectl --context=mosquizto-eks -n mosquizto-eks exec $activePod -- printenv SERVER_URL
 (Invoke-RestMethod -Uri ($backendUrl + 'v3/api-docs')).servers
 ```
 
-Backend đọc ConfigMap qua biến môi trường, nên cập nhật ConfigMap không tự đổi môi trường của container đang chạy. Email xác nhận gửi **sau** khi backend nhận URL mới mới dùng cấu hình mới; email đã gửi không được viết lại. Với link cũ còn hiệu lực, có thể thay phần host/port sang URL mới, giữ nguyên đường dẫn và mã xác nhận. Không đăng lại cùng tài khoản một cách máy móc vì user có thể đã tồn tại/chưa xác nhận.
+Backend đọc ConfigMap qua biến môi trường. Cơ chế hash trên áp dụng cho ConfigMap URL được generate; các ConfigMap tĩnh và Secret vẫn cần chủ động rollout khi thay đổi. Email xác nhận gửi **sau** khi backend nhận URL mới mới dùng cấu hình mới; email đã gửi không được viết lại. Với link cũ còn hiệu lực, có thể thay phần host/port sang URL mới, giữ nguyên đường dẫn và mã xác nhận. Không đăng lại cùng tài khoản một cách máy móc vì user có thể đã tồn tại/chưa xác nhận.
 
 <a id="buoc-8"></a>
 
@@ -547,10 +551,11 @@ kubectl --context=mosquizto-eks get nodes
 kubectl --context=mosquizto-eks -n mosquizto-eks get deploy,pvc
 kubectl --context=mosquizto-eks -n argocd get application mosquizto-eks
 kubectl --context=mosquizto-eks -n monitoring get pods
-kubectl --context=mosquizto-eks -n mosquizto-eks logs deployment/mosquizto-backend-deployemnt --tail=200 | Select-String 'Embedding ready'
+$activePod = ./operations/eks/Get-ActiveBackendPod.ps1 -Context mosquizto-eks
+kubectl --context=mosquizto-eks -n mosquizto-eks logs $activePod --since=15m | Select-String 'Embedding ready'
 ```
 
-Hoàn thành khi hai Node Ready; CoreDNS/CNI/kube-proxy/CSI khỏe; năm Deployment ứng dụng đủ replica; bốn PVC Bound; Argo CD Synced/Healthy; OpenAPI 200; đăng nhập hợp lệ chạy được và monitoring truy cập được. `Embedding ready` có thể đã ra khỏi 200 dòng log cuối; xem log từ lúc khởi động nếu không tìm thấy, chưa vội kết luận ONNX lỗi.
+Hoàn thành khi hai Node Ready; CoreDNS/CNI/kube-proxy/CSI khỏe; Rollout backend Healthy và bốn Deployment dependency đủ replica; bốn PVC Bound; Argo CD Synced/Healthy; OpenAPI 200; đăng nhập hợp lệ chạy được và monitoring truy cập được. `Embedding ready` có thể nằm ở log cũ hơn; xem log từ lúc khởi động nếu không tìm thấy, chưa vội kết luận ONNX lỗi.
 
 Không cần sync lại toàn bộ dữ liệu search mỗi lần mở Lab nếu PostgreSQL/Meili/Qdrant vẫn giữ dữ liệu. Khi thực sự cần, từ gốc repo GitOps dùng [Start-Sync.ps1](../operations/eks/Start-Sync.ps1) với `-Context mosquizto-eks` để dry-run trước, xem log Job và chờ Completed rồi mới cân nhắc chạy lại với `-Write`. Xem [hướng dẫn EKS](../overlays/eks/README.md); không bật cleanup để chữa lỗi mở Lab.
 
@@ -580,10 +585,10 @@ kubectl --context=mosquizto-eks apply --dry-run=server -k overlays/eks
 if ($LASTEXITCODE -ne 0) { throw 'Kiểm tra phía server thất bại' }
 ./bootstrap/Install-ArgoCD.ps1 -Context mosquizto-eks
 if ($LASTEXITCODE -ne 0) { throw 'Kiểm tra kết quả cài Argo CD trước khi tiếp tục' }
-kubectl --context=mosquizto-eks apply -k bootstrap/eks-review-selfheal
+kubectl --context=mosquizto-eks apply -k bootstrap/eks
 ```
 
-Nếu chỉ Application mất còn Argo CD khỏe, bỏ qua installer. Không dùng `kubectl apply -k overlays/eks` để thay đường triển khai Argo CD thông thường. Theo dõi Application; nếu lỗi `app path does not exist`, kiểm tra nhánh remote có overlay và `targetRevision` là `eks-argocd`.
+Nếu chỉ Application mất còn Argo CD khỏe, bỏ qua installer. Bootstrap `eks` theo dõi `main` và sync thủ công; chỉ bật self-heal sau khi có quyết định riêng. Không dùng `kubectl apply -k overlays/eks` để thay đường triển khai Argo CD thông thường. Theo dõi Application; nếu lỗi `app path does not exist`, kiểm tra nhánh remote có overlay và `targetRevision` là `main`.
 
 - **Monitoring thực sự chưa cài/mất:** phối hợp Phong. Trong WSL đã cấu hình credentials/kubeconfig ở phần 5, kiểm tra `helm list -n monitoring` và tài nguyên trước. Chỉ khi cần cài/khôi phục mới chạy playbook:
 

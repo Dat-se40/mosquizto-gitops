@@ -1,0 +1,121 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres
+  annotations:
+    checkov.io/skip1: CKV_K8S_23=EKS lab retains the vendor root entrypoint for existing PVC initialization; validate non-root migration separately.
+    checkov.io/skip2: CKV_K8S_40=EKS lab retains the vendor UID contract for existing PostgreSQL data; high-UID migration requires data permission review.
+    checkov.io/skip3: CKV_K8S_22=EKS lab vendor image needs writable runtime directories; mount and test all writable paths before read-only rootfs.
+    checkov.io/skip4: CKV_K8S_37=EKS lab root entrypoint needs ownership and UID/GID capabilities; NET_RAW is dropped and privilege escalation disabled.
+    checkov.io/skip5: CKV_K8S_35=PostgreSQL currently receives its bootstrap password through environment; migrate to POSTGRES_PASSWORD_FILE separately.
+spec:
+  template:
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: postgres
+          imagePullPolicy: Always
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [NET_RAW]
+          livenessProbe:
+            exec:
+              command: [sh, -c, 'pg_isready -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"']
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis
+  annotations:
+    checkov.io/skip1: CKV_K8S_23=EKS lab retains the vendor root entrypoint for existing PVC initialization; validate non-root migration separately.
+    checkov.io/skip2: CKV_K8S_40=EKS lab retains the vendor UID contract for existing Redis data; high-UID migration requires data permission review.
+    checkov.io/skip3: CKV_K8S_22=EKS lab vendor image needs writable runtime directories; mount and test all writable paths before read-only rootfs.
+    checkov.io/skip4: CKV_K8S_37=EKS lab root entrypoint needs ownership and UID/GID capabilities; NET_RAW is dropped and privilege escalation disabled.
+spec:
+  template:
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: redis
+          imagePullPolicy: Always
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [NET_RAW]
+          livenessProbe:
+            exec:
+              command: [redis-cli, ping]
+            initialDelaySeconds: 15
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: meilisearch
+  annotations:
+    checkov.io/skip1: CKV_K8S_23=EKS lab vendor image UID and existing PVC ownership have not yet been migrated to a non-root contract.
+    checkov.io/skip2: CKV_K8S_40=EKS lab high-UID migration requires testing vendor writable paths and existing data permissions.
+    checkov.io/skip3: CKV_K8S_22=EKS lab vendor runtime writable paths need verification before enabling read-only rootfs.
+    checkov.io/skip4: CKV_K8S_35=Meilisearch currently consumes MEILI_MASTER_KEY through environment; mounted-secret integration requires application configuration changes.
+spec:
+  template:
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: meilisearch
+          imagePullPolicy: Always
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          livenessProbe:
+            httpGet: {path: /health, port: http}
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: qdrant
+  annotations:
+    checkov.io/skip1: CKV_K8S_23=EKS lab vendor image UID and existing PVC ownership have not yet been migrated to a non-root contract.
+    checkov.io/skip2: CKV_K8S_40=EKS lab high-UID migration requires testing vendor writable paths and existing data permissions.
+    checkov.io/skip3: CKV_K8S_22=EKS lab vendor runtime writable paths need verification before enabling read-only rootfs.
+spec:
+  template:
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: qdrant
+          imagePullPolicy: Always
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          livenessProbe:
+            tcpSocket: {port: grpc}
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6

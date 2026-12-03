@@ -10,11 +10,17 @@ $namespace = 'mosquizto-eks'
 $rendered = & kubectl --context=$Context apply --dry-run=client -k (Join-Path $PSScriptRoot '../../overlays/eks') -o json
 if ($LASTEXITCODE -ne 0) { throw 'Cannot render EKS overlay' }
 $items = (($rendered -join "`n") | ConvertFrom-Json).items
-$backend = $items | Where-Object { $_.kind -eq 'Deployment' -and $_.metadata.name -eq 'mosquizto-backend-deployemnt' }
+$backend = $items | Where-Object { $_.kind -eq 'Rollout' -and $_.metadata.name -eq 'mosquizto-backend' }
 $image = $backend.spec.template.spec.containers[0].image
 if ($image -notmatch '@sha256:[a-f0-9]{64}$') { throw 'EKS image must be pinned by digest' }
-$liveImage = & kubectl --context=$Context -n $namespace get deployment mosquizto-backend-deployemnt -o 'jsonpath={.spec.template.spec.containers[0].image}'
-if ($LASTEXITCODE -ne 0 -or $liveImage -ne $image) { throw 'Live backend and tracked overlay must use the same image digest' }
+$liveRaw = & kubectl --context=$Context -n $namespace get rollout mosquizto-backend -o json
+if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect live backend Rollout' }
+$live = ($liveRaw -join "`n") | ConvertFrom-Json
+$liveImage = $live.spec.template.spec.containers[0].image
+if ($liveImage -ne $image) { throw 'Live backend and tracked overlay must use the same image digest' }
+if ($live.status.phase -ne 'Healthy' -or $live.status.blueGreen.activeSelector -ne $live.status.currentPodHash) {
+    throw 'Backend must be Healthy and fully promoted before running a search sync Job'
+}
 $raw = & kubectl --context=$Context create --dry-run=client -f (Join-Path $PSScriptRoot 'sync-job.yaml') -o json
 if ($LASTEXITCODE -ne 0) { throw 'Cannot validate sync Job template' }
 $job = ($raw -join "`n") | ConvertFrom-Json

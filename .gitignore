@@ -1,2 +1,4 @@
 **/.secret.env
 **/.*.secret.env
+.reports/
+__pycache__/

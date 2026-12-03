@@ -5,6 +5,8 @@ Kubernetes manifests và Kustomize cho backend Mosquizto của đồ án NT548.
 - [Cấu trúc base, mạng và cách cấp cấu hình](base/README.md).
 - [Chạy trên Minikube, kiểm tra API và xử lý lỗi](overlays/local/README.md).
 - [Triển khai EKS qua Argo CD, ECR và ONNX trong image](overlays/eks/README.md).
+- [Blue/green EKS: preview, promote và dashboard Rollouts](docs/BLUEGREEN_EKS.md).
+- [CI GitOps và script validate dùng chung với Jenkins](docs/VALIDATION_CI.md).
 - [Hướng dẫn vận hành EKS lab và kết quả nghiệm thu](docs/VAN_HANH_EKS_LAB.md).
 - [Tài liệu và tiến độ](docs/README.md).
 - [Khởi động, dừng và gỡ môi trường local](overlays/local/README.md#9-khởi-động-dừng-và-gỡ-môi-trường-local).

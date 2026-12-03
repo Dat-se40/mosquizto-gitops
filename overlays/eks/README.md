@@ -1,5 +1,13 @@
 # Triển khai Mosquizto trên EKS cho môi trường lab
 
+Backend hiện dùng **Rollout blue/green**, active `mosquizto-service`, preview
+`mosquizto-preview`, chờ promote thủ công. Xem [quy trình blue/green](../../docs/BLUEGREEN_EKS.md)
+để cài controller, kiểm tra preview, promote/abort và mở dashboard.
+
+Nhánh triển khai hiện tại là **main**. Dùng `kubectl --context=mosquizto-eks apply -k bootstrap/eks`
+để Application theo dõi main; bootstrap review bên dưới chỉ dùng khi thử một nhánh khác.
+CI và Jenkins cùng gọi [script validate trong GitOps](../../docs/VALIDATION_CI.md).
+
 Các lệnh PowerShell bên dưới chạy từ **thư mục gốc `mosquizto-gitops`**. Cần cấu hình AWS credentials cho đúng tài khoản và luôn truyền rõ context EKS. Năm dịch vụ chạy trong namespace `mosquizto-eks`; database mới được khởi tạo bằng các migration Flyway hiện có. Backend hiện có Service LoadBalancer public; Jenkins CI tự động chưa nghiệm thu. Khi mở lại môi trường đã cài, làm theo [hướng dẫn vận hành EKS lab](../../docs/VAN_HANH_EKS_LAB.md) trước, không cài lại toàn bộ theo các bước bên dưới.
 
 ## 1. Điều kiện trước khi triển khai
@@ -20,15 +28,19 @@ kubectl --context=mosquizto-eks apply -f bootstrap/eks/namespace.yaml
 
 Script kiểm tra các key bắt buộc rồi truyền qua stdin để cấp `mosquizto-secret` và Secret nhỏ hơn `mosquizto-sync-secret`. Argo CD không quản lý hai Secret này. Khi chủ động thay đổi Secret runtime, cần restart backend để nhận biến môi trường mới.
 
-Backend hiện nhận ConfigMap qua biến môi trường. Vì vậy, khi push thay đổi như `SERVER_URL` trong `config.yaml`, Argo CD cập nhật ConfigMap nhưng Pod đang chạy vẫn giữ giá trị cũ. Sau khi Application đã sync đúng commit, rollout backend và kiểm tra lại:
+`SERVER_URL` được khai báo trong `configMapGenerator` của `kustomization.yaml`. Kustomize thêm hash vào tên ConfigMap `mosquizto-backend-runtime` và cập nhật tham chiếu trong Rollout. Khi đổi URL rồi sync Argo CD, backend tạo preview và chờ promote; các database không tham chiếu ConfigMap này nên không bị restart. Kiểm tra sau khi promote:
 
 ```powershell
-kubectl --context=mosquizto-eks -n mosquizto-eks rollout restart deployment/mosquizto-backend-deployemnt
-kubectl --context=mosquizto-eks -n mosquizto-eks rollout status deployment/mosquizto-backend-deployemnt --timeout=360s
-kubectl --context=mosquizto-eks -n mosquizto-eks exec deployment/mosquizto-backend-deployemnt -- printenv SERVER_URL
+kubectl argo rollouts --context=mosquizto-eks -n mosquizto-eks status mosquizto-backend --timeout=360s
+$activePod = ./operations/eks/Get-ActiveBackendPod.ps1 -Context mosquizto-eks
+kubectl --context=mosquizto-eks -n mosquizto-eks exec $activePod -- printenv SERVER_URL
 ```
 
 `SERVER_URL` cần là URL public có dấu `/` cuối nếu muốn link xác nhận email dùng địa chỉ public. Email đã gửi trước khi rollout vẫn giữ link được tạo lúc đó; restart ứng dụng không sửa nội dung email cũ.
+
+Các ConfigMap tĩnh như `config.yaml`, `model-config.yaml` và Secret vẫn cần rollout backend khi thay đổi biến môi trường. Với chế độ `prune=false`, ConfigMap có hash cũ được giữ lại; chỉ dọn sau khi xác nhận không còn Pod tham chiếu.
+
+Image bootstrap hiện tại được build thủ công từ backend commit `f07ddc9bc3f085ce85f3f3bd81ec46510310e15f`, tag ECR `bootstrap-f07ddc9-0c18d98a`, với `INCLUDE_EMBEDDING_MODEL=true`. Digest pin trong overlay đã đối chiếu với ECR; kiểm tra container UID 10001 và model offline thành công. Docker build bỏ qua Maven tests; đây chưa phải kết quả nghiệm thu pipeline Jenkins.
 
 ## 3. Kiểm tra YAML và cài Argo CD
 
@@ -58,7 +70,7 @@ kubectl --context=mosquizto-eks -n argocd get application mosquizto-eks
 kubectl --context=mosquizto-eks -n argocd patch application mosquizto-eks --type=merge --patch-file operations/eks/sync-application.yaml
 ```
 
-Kiểm tra `status.operationState` của Application để biết thành công hoặc lỗi rồi kiểm tra rollout. AppProject chỉ cho phép repo này, namespace ứng dụng và các loại Deployment, Service, ConfigMap, PVC. Namespace, Secret, storage và bản thân Argo CD được chuẩn bị riêng.
+Kiểm tra `status.operationState` của Application để biết thành công hoặc lỗi rồi kiểm tra rollout. AppProject chỉ cho phép repo này, namespace ứng dụng và các loại Rollout, Deployment, Service, ConfigMap, PVC. Namespace, Secret, storage và các controller được chuẩn bị riêng.
 
 Muốn mở giao diện Argo CD, giữ lệnh sau chạy trong một terminal riêng rồi truy cập `https://localhost:18443`:
 
@@ -86,7 +98,7 @@ Lệnh này chọn lại `main` và chế độ sync thủ công. Nếu nhánh �
 
 ```powershell
 kubectl --context=mosquizto-eks -n mosquizto-eks get deploy,pods,svc,pvc
-kubectl --context=mosquizto-eks -n mosquizto-eks rollout status deployment/mosquizto-backend-deployemnt --timeout=360s
+kubectl argo rollouts --context=mosquizto-eks -n mosquizto-eks status mosquizto-backend --timeout=360s
 kubectl --context=mosquizto-eks -n mosquizto-eks port-forward service/mosquizto-service 18080:8080
 ```
 

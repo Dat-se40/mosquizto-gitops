@@ -4,9 +4,13 @@ metadata:
   name: mosquizto-backend-deployemnt
   annotations:
     mosquizto.io/environment: eks-lab
+    checkov.io/skip1: CKV_K8S_35=EKS lab Spring configuration currently requires Secret environment variables; migrate to mounted secrets before production.
 spec:
   replicas: 1
   template:
+    metadata:
+      annotations:
+        mosquizto.io/release: bluegreen-2
     spec:
       automountServiceAccountToken: false
       securityContext:
@@ -14,14 +18,26 @@ spec:
         runAsUser: 10001
         runAsGroup: 10001
         fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: mosquizto-backend
-          imagePullPolicy: IfNotPresent
+          imagePullPolicy: Always
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: runtime-tmp
+              mountPath: /tmp
           envFrom:
             - configMapRef:
                 name: mosquizto-config
             - configMapRef:
                 name: mosquizto-model-config
+            - configMapRef:
+                name: mosquizto-backend-runtime
           startupProbe:
             httpGet: {path: /v3/api-docs, port: 8080}
             periodSeconds: 5
@@ -31,6 +47,15 @@ spec:
             httpGet: {path: /v3/api-docs, port: 8080}
             periodSeconds: 10
             timeoutSeconds: 3
+          livenessProbe:
+            httpGet: {path: /v3/api-docs, port: 8080}
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 6
           resources:
             requests: {cpu: 250m, memory: 512Mi}
             limits: {cpu: '1', memory: 1Gi}
+      volumes:
+        - name: runtime-tmp
+          emptyDir:
+            sizeLimit: 256Mi
