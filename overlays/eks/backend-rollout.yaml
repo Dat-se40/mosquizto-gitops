@@ -1,0 +1,33 @@
+- op: replace
+  path: /apiVersion
+  value: argoproj.io/v1alpha1
+- op: replace
+  path: /kind
+  value: Rollout
+- op: replace
+  path: /metadata/name
+  value: mosquizto-backend
+- op: add
+  path: /spec/selector/matchLabels/mosquizto.io~1workload
+  value: rollout
+- op: add
+  path: /spec/template/metadata/labels/mosquizto.io~1workload
+  value: rollout
+- op: add
+  path: /spec/minReadySeconds
+  value: 10
+- op: add
+  path: /spec/revisionHistoryLimit
+  value: 2
+- op: add
+  path: /spec/progressDeadlineSeconds
+  value: 600
+- op: add
+  path: /spec/strategy
+  value:
+    blueGreen:
+      activeService: mosquizto-service
+      previewService: mosquizto-preview
+      autoPromotionEnabled: false
+      previewReplicaCount: 1
+      scaleDownDelaySeconds: 30

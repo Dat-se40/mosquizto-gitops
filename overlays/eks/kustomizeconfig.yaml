@@ -1,0 +1,21 @@
+# Kustomize must also rewrite images and generated configuration inside Rollout.
+images:
+  - path: spec/template/spec/containers/image
+    kind: Rollout
+  - path: spec/template/spec/initContainers/image
+    kind: Rollout
+nameReference:
+  - kind: ConfigMap
+    fieldSpecs:
+      - path: spec/template/spec/containers/envFrom/configMapRef/name
+        kind: Rollout
+      - path: spec/template/spec/containers/env/valueFrom/configMapKeyRef/name
+        kind: Rollout
+      - path: spec/template/spec/volumes/configMap/name
+        kind: Rollout
+  - kind: Secret
+    fieldSpecs:
+      - path: spec/template/spec/containers/envFrom/secretRef/name
+        kind: Rollout
+      - path: spec/template/spec/containers/env/valueFrom/secretKeyRef/name
+        kind: Rollout

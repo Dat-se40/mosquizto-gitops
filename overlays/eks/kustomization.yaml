@@ -5,6 +5,9 @@ resources:
   - ../../base
   - ../../dependencies
   - model-config.yaml
+  - preview-service.yaml
+configurations:
+  - kustomizeconfig.yaml
 configMapGenerator:
   - name: mosquizto-backend-runtime
     literals:
@@ -13,6 +16,12 @@ patches:
   - path: backend.yaml
   - path: config.yaml
   - path: public-service.yaml
+  - target:
+      group: apps
+      version: v1
+      kind: Deployment
+      name: mosquizto-backend-deployemnt
+    path: backend-rollout.yaml
   - target:
       kind: PersistentVolumeClaim
     patch: |-
