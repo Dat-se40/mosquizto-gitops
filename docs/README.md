@@ -1,5 +1,28 @@
 # Tài liệu Mosquizto GitOps
 
+## Blue/green EKS đã kiểm thử — 04/12/2026
+
+- Argo Rollouts controller/CLI `v1.10.2`; asset tải từ release chính thức,
+  SHA-256 đối chiếu với digest asset GitHub. Controller trong `argo-rollouts`.
+- Commit `4f0e4a2` chuyển backend EKS thành `Rollout/mosquizto-backend`;
+  Deployment cũ chỉ được xóa sau khi Rollout Healthy, active/preview HTTP 200
+  và EndpointSlice active chỉ trỏ Pod của Rollout. Bốn dependency/PVC giữ nguyên.
+- Commit `a06fa9c` đổi annotation template từ `bluegreen-1` sang `bluegreen-2`,
+  giữ nguyên image digest. Đây là kiểm thử cơ chế deployment, chưa phải release
+  tính năng ứng dụng mới hoặc kiểm thử pipeline Jenkins.
+- Trước Promote: `BlueGreenPause`, active hash `c766c557c`, preview hash
+  `bf6897764`, cả hai revision 1/1 Ready, hai Service trả HTTP 200.
+- Script search sync đã được thử trên trạng thái Paused: từ chối đúng trước
+  khi tạo Job, tránh dùng image chưa được promote để ghi dữ liệu search.
+- Sau Promote: Rollout Healthy, hai Service trỏ `bf6897764`, ReplicaSet cũ
+  0 replica sau khoảng giữ 30 giây. 19/19 request HTTP trong lượt lấy mẫu quanh
+  thời điểm chuyển traffic trả 200; đây không phải kiểm thử tải hay cam kết
+  không downtime trong mọi tình huống. ONNX khởi tạo thành công, 384 chiều.
+- Dashboard `http://localhost:3100/rollouts` chạy trên máy người vận hành,
+  kết nối namespace EKS; không cấp thêm LoadBalancer public cho dashboard.
+- Xem [quy trình preview/promote/abort và mở lại dashboard](BLUEGREEN_EKS.md).
+  CI gate kubeconform/Checkov và Jenkins end-to-end vẫn chưa nghiệm thu.
+
 ## Kiểm tra lại EKS — 04/12/2026
 
 - Đã đối chiếu credentials mới với account lab hiện tại. Hai worker EC2 mới

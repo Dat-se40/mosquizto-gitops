@@ -94,6 +94,15 @@ kubectl --context=mosquizto-eks -n mosquizto-eks logs $activePod --since=15m | S
 Sync Job search chỉ được phép chạy khi Rollout Healthy và đã promote hoàn toàn;
 script kiểm tra digest Git/live và trạng thái trước khi tạo Job.
 
+## Kết quả kiểm thử ngày 04/12/2026
+
+Đã kiểm tra revision template thứ hai chờ `BlueGreenPause`: active hash
+`c766c557c`, preview hash `bf6897764`, cả hai Ready và HTTP 200. Sau Promote,
+hai Service cùng trỏ hash mới, Rollout Healthy, ReplicaSet cũ về 0 sau delay.
+19/19 request lấy mẫu quanh lúc chuyển traffic trả 200. Thử nghiệm giữ nguyên
+image digest, chỉ đổi annotation `mosquizto.io/release`; chưa chứng minh một
+image ứng dụng mới tương thích database hoặc pipeline Jenkins hoạt động.
+
 Tham khảo chính thức: [blue/green](https://argo-rollouts.readthedocs.io/en/stable/features/bluegreen/),
 [migration](https://argo-rollouts.readthedocs.io/en/stable/migrating/),
 [Kustomize](https://argo-rollouts.readthedocs.io/en/stable/features/kustomize/),
